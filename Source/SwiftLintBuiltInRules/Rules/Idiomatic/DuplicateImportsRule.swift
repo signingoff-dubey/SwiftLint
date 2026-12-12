@@ -46,7 +46,10 @@ struct DuplicateImportsRule: SwiftSyntaxCorrectableRule {
 private struct Import {
     let position: AbsolutePosition
     let path: [String]
-    let hasAttributes: Bool
+    /// The import's attributes, e.g. `@testable` or `@_spi(Internal)`, sorted.
+    let attributes: [String]
+
+    var hasAttributes: Bool { attributes.isNotEmpty }
 }
 
 private final class ImportPathVisitor: SyntaxVisitor {
@@ -60,7 +63,7 @@ private final class ImportPathVisitor: SyntaxVisitor {
             .init(
                 position: node.positionAfterSkippingLeadingTrivia,
                 path: node.path.map(\.name.text),
-                hasAttributes: node.attributes.contains { $0.is(AttributeSyntax.self) }
+                attributes: node.attributes.compactMap { $0.as(AttributeSyntax.self)?.trimmedDescription }.sorted()
             )
         )
     }
@@ -86,14 +89,23 @@ private struct ImportPathUsage: Hashable {
         }
     }
 
-    init(ifConfigRanges: [ByteSourceRange], path: [String]) {
+    init(ifConfigRanges: [ByteSourceRange], path: [String], attributes: [String]) {
         self.hashableIfConfigRanges = ifConfigRanges.map(HashableByteSourceRange.init)
         self.path = path
+        self.attributes = attributes
     }
 
     var ifConfigRanges: [ByteSourceRange] { hashableIfConfigRanges.map(\.value) }
     let hashableIfConfigRanges: [HashableByteSourceRange]
     let path: [String]
+    let attributes: [String]
+
+    /// Whether an import with `attributes` repeats this one. Imports with different attributes,
+    /// such as `@testable` and `@_spi(Internal)`, give different access, so both are needed.
+    /// A plain import is covered by an attributed import of the same path.
+    func isRepeated(by attributes: [String]) -> Bool {
+        self.attributes.isEmpty || attributes.isEmpty || self.attributes == attributes
+    }
 }
 
 private let explicitSystemModules = Set([
@@ -200,18 +212,17 @@ private extension SwiftLintFile {
 
             defer {
                 seen.insert(
-                    ImportPathUsage(ifConfigRanges: rangesForPosition, path: path)
+                    ImportPathUsage(ifConfigRanges: rangesForPosition, path: path, attributes: `import`.attributes)
                 )
             }
 
-            guard seen.map(\.path).contains(path) else {
+            let repeated = seen.filter { $0.path == path && $0.isRepeated(by: `import`.attributes) }
+            guard repeated.isNotEmpty else {
                 continue
             }
 
             let intersects = {
-                let otherRangesForPosition = seen
-                    .filter { $0.path == path }
-                    .flatMap(\.ifConfigRanges)
+                let otherRangesForPosition = repeated.flatMap(\.ifConfigRanges)
 
                 return rangesForPosition.contains(where: otherRangesForPosition.contains)
             }

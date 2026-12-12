@@ -39,6 +39,12 @@
   [Hokila](https://github.com/Hokila)
   [#6897](https://github.com/realm/SwiftLint/issues/6897)
 
+* Stop `duplicate_imports` from reporting, and removing, imports of the same
+  module with different attributes, such as `@testable import A` next to
+  `@_spi(Internal) import A`. Both are needed, as each gives different access.  
+  [signingoff-dubey](https://github.com/signingoff-dubey)
+  [#7011](https://github.com/realm/SwiftLint/issues/7011)
+
 * Fix nested configuration resolution when a relative file path is passed to
   `swiftlint`.  
   [Tomotaka Takahashi](https://github.com/tomotakatakahashi)

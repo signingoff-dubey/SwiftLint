@@ -43,6 +43,14 @@ internal struct DuplicateImportsRuleExamples {
         import CoreImage
         import CoreImage.CIFilterBuiltins
         """,
+        """
+        @testable import A
+        @_spi(Internal) import A
+        """,
+        """
+        @_spi(First) import A
+        @_spi(Second) import A
+        """,
     ])
 
     static let triggeringExamples = Array(corrections.keys.sorted())
@@ -90,6 +98,14 @@ internal struct DuplicateImportsRuleExamples {
 
             """: """
                 @testable import A
+
+                """,
+            """
+            @_spi(Internal) @testable import A
+            ↓@testable @_spi(Internal) import A
+
+            """: """
+                @_spi(Internal) @testable import A
 
                 """,
             """
